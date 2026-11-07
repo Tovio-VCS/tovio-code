@@ -47,6 +47,8 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.projectCloneRetry]: AuthSourceControlWriteScope,
   [WS_METHODS.vcsPull]: AuthSourceControlWriteScope,
   [WS_METHODS.vcsTovioMutate]: AuthSourceControlWriteScope,
+  [WS_METHODS.vcsTovioTask]: AuthSourceControlWriteScope,
+  [WS_METHODS.vcsTovioTaskStatus]: AuthOrchestrationReadScope,
   [WS_METHODS.gitRunStackedAction]: AuthSourceControlWriteScope,
   [WS_METHODS.gitPreparePullRequestThread]: AuthSourceControlWriteScope,
   [WS_METHODS.vcsCreateWorktree]: AuthSourceControlWriteScope,

@@ -3,6 +3,7 @@ import { TovioActionsControl } from "./TovioActionsControl";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import {
   AuthOrchestrationOperateScope,
+  AuthOrchestrationReadScope,
   AuthSourceControlWriteScope,
   SourceControlProviderKind,
   type ScopedThreadRef,
@@ -946,6 +947,7 @@ export default function GitActionsControl({
     AuthSourceControlWriteScope,
   );
   const canOperateThread = useEnvironmentScope(activeEnvironmentId, AuthOrchestrationOperateScope);
+  const canReadThread = useEnvironmentScope(activeEnvironmentId, AuthOrchestrationReadScope);
   const serverConfig = useAtomValue(serverEnvironment.configValueAtom(activeEnvironmentId));
   const openInPreferredEditor = useOpenInPreferredEditor(
     activeEnvironmentId,
@@ -1488,10 +1490,12 @@ export default function GitActionsControl({
   if (gitStatus?.tovio && activeEnvironmentId !== null) {
     return (
       <TovioActionsControl
-        key={successScopeKey}
+        key={`${successScopeKey}\u0000${activeThreadRef?.threadId ?? ""}`}
         cwd={gitCwd}
         environmentId={activeEnvironmentId}
+        threadId={canReadThread ? activeServerThread?.id : undefined}
         status={gitStatus.tovio}
+        onOpenChanges={onOpenChanges}
         canWrite={canWriteSourceControl}
         showActions={showActions}
         showChanges={showChanges}

@@ -305,6 +305,15 @@ export function createVcsEnvironmentAtoms<R, E>(
       concurrency: vcsCommandConcurrency,
       onSettled: invalidateRefs,
     }),
+    runTovioTask: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:vcs:tovio-task",
+      tag: WS_METHODS.vcsTovioTask,
+    }),
+    tovioTaskStatus: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:vcs:tovio-task-status",
+      tag: WS_METHODS.vcsTovioTaskStatus,
+      idleTtlMs: VCS_STATUS_IDLE_TTL_MS,
+    }),
     status: createEnvironmentSubscriptionAtomFamily(runtime, {
       label: "environment-data:vcs:status",
       idleTtlMs: VCS_STATUS_IDLE_TTL_MS,

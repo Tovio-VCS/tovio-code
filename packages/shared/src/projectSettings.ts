@@ -7,6 +7,7 @@ import {
   type ProjectScopedServerSettingKey,
   type ProjectSettingsOverrides,
   resolveProjectProviderInstanceEnabled,
+  tovioTranscriptModeFromLegacy,
   type ResolvedServerSettings,
   type ServerSettings,
   type T3ProjectFile,
@@ -149,6 +150,13 @@ function resolveProjectOverrides(
     }
     effective[key] = value;
     sources[key] = "project";
+  }
+  if (
+    overrides.tovioTranscriptMode === undefined &&
+    overrides.tovioAttachTranscript !== undefined
+  ) {
+    effective.tovioTranscriptMode = tovioTranscriptModeFromLegacy(overrides.tovioAttachTranscript);
+    sources.tovioTranscriptMode = "project";
   }
   const textGeneration = effective.textGenerationModelSelection as ModelSelection;
   if (!resolveProjectProviderInstanceEnabled(settings, projectId, textGeneration.instanceId)) {

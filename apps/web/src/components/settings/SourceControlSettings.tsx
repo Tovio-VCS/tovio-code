@@ -37,6 +37,7 @@ import { SourceControlAppSignInSettings } from "./SourceControlAppSignInSettings
 import { SourceControlTokenSettings } from "./SourceControlTokenSettings";
 import { RedactedSensitiveText } from "./RedactedSensitiveText";
 import { SourceControlWritingSettingsSection } from "./SourceControlWritingSettings";
+import { TovioWorkflowSettings } from "./TovioWorkflowSettings";
 import {
   SettingsPageContainer,
   SettingsSearchTarget,
@@ -532,6 +533,7 @@ export function SourceControlSettingsPanel() {
       )}
 
       <SourceControlWritingSettingsSection />
+      <TovioWorkflowSettings />
     </SettingsPageContainer>
   );
 }

@@ -1,4 +1,7 @@
-import { OrchestrationDispatchCommandError } from "@t3tools/contracts";
+import {
+  OrchestrationDispatchCommandError,
+  VcsUnsupportedOperationError,
+} from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Orchestrator from "./orchestration-v2/Orchestrator.ts";
@@ -28,6 +31,7 @@ import {
   AuthAccessStreamError,
   type AuthAccessStreamEvent,
   AuthOrchestrationOperateScope,
+  AuthOrchestrationReadScope,
   type AuthEnvironmentScope,
   type ScheduledTaskListResult,
   AuthSessionId,
@@ -259,6 +263,7 @@ import * as SourceControlProviderRegistry from "./sourceControl/SourceControlPro
 import * as GitVcsDriver from "./vcs/GitVcsDriver.ts";
 import * as VcsDriverRegistry from "./vcs/VcsDriverRegistry.ts";
 import * as TovioWorkflow from "./vcs/TovioWorkflow.ts";
+import { TovioTaskWorkflows } from "./vcs/TovioTaskWorkflows.ts";
 import * as VcsProjectConfig from "./vcs/VcsProjectConfig.ts";
 import * as PairingGrantStore from "./auth/PairingGrantStore.ts";
 import * as SessionStore from "./auth/SessionStore.ts";
@@ -1405,6 +1410,7 @@ export const layerWsRpc = (
     Effect.gen(function* () {
       const currentSessionId = currentSession.sessionId;
       const tovioWorkflow = yield* TovioWorkflow.make;
+      const tovioTasks = yield* TovioTaskWorkflows;
       const knownWorkspaces = yield* KnownWorkspaces.KnownWorkspaces;
       const filterNativeStatus = <
         T extends { readonly tovio?: { readonly root: string } | undefined },
@@ -3166,8 +3172,22 @@ export const layerWsRpc = (
             .refreshStatus(input.cwd, { localOnly: input.localOnly ?? false })
             .pipe(Effect.flatMap(filterNativeStatus)),
         [WS_METHODS.vcsTovioInspect]: (input) => tovioWorkflow.inspect(input),
-        [WS_METHODS.vcsTovioMutate]: (input) =>
-          tovioWorkflow
+        [WS_METHODS.vcsTovioTask]: (input) =>
+          authorizeEffect(
+            AuthOrchestrationReadScope,
+            input.intent === "ready"
+              ? Effect.fail(
+                  new VcsUnsupportedOperationError({
+                    kind: "tovio",
+                    operation: "taskReady",
+                    detail: "Only the bound agent completion tool can declare work ready.",
+                  }),
+                )
+              : tovioTasks.request(input),
+          ),
+        [WS_METHODS.vcsTovioTaskStatus]: (input) => tovioTasks.stream(input.threadId),
+        [WS_METHODS.vcsTovioMutate]: (input) => {
+          const mutate = tovioWorkflow
             .mutate(input)
             .pipe(
               Effect.tap(() =>
@@ -3175,7 +3195,11 @@ export const layerWsRpc = (
                   .refreshLocalStatus(input.cwd)
                   .pipe(Effect.ignore({ log: true })),
               ),
-            ),
+            );
+          return input.action.kind === "commit" && input.action.transcript !== undefined
+            ? authorizeEffect(AuthOrchestrationReadScope, mutate)
+            : mutate;
+        },
         [WS_METHODS.vcsPull]: (input) =>
           gitWorkflow.pullCurrentBranch(input.cwd).pipe(
             Effect.matchCauseEffect({

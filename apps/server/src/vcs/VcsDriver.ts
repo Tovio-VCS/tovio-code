@@ -14,6 +14,7 @@ import type {
 } from "@t3tools/contracts";
 import { CheckpointRef } from "@t3tools/contracts";
 import * as VcsProcess from "./VcsProcess.ts";
+import type { TovioTaskOps } from "./TovioTaskContract.ts";
 
 export interface VcsCaptureCheckpointInput {
   readonly cwd: string;
@@ -78,10 +79,14 @@ export class VcsDriver extends Context.Service<
     ) => Effect.Effect<VcsProcess.VcsProcessOutput, VcsError>;
     readonly checkpoints: VcsCheckpointOps;
     readonly tovio?: {
+      readonly tasks?: TovioTaskOps;
       readonly canCheckpoint: (cwd: string) => Effect.Effect<boolean, VcsError>;
       readonly status: (cwd: string) => Effect.Effect<TovioStatus, VcsError>;
       readonly inspect: (input: TovioInspectInput) => Effect.Effect<TovioInspectResult, VcsError>;
-      readonly mutate: (input: TovioMutateInput) => Effect.Effect<void, VcsError>;
+      readonly mutate: (
+        input: TovioMutateInput,
+        transcript?: string,
+      ) => Effect.Effect<void, VcsError>;
     };
     readonly detectRepository: (
       cwd: string,

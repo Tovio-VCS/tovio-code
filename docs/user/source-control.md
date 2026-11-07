@@ -57,6 +57,55 @@ To clone, choose **Clone from URL**. For a self-hosted server using the native p
 absolute path to the remote's DER certificate. For Tovio Cloud, enter
 `tovio+https://host/path?repo=repository-id`. Retrying an interrupted clone resumes in the same folder.
 
+#### Agent-driven task workflow (local preview)
+
+The task workflow also requires `T3CODE_ENABLE_TOVIO_TASKS=1` on the server and a compatible CLI
+reporting `task_workflow: 1`. It is a local preview; staging verification and the official release
+remain pending. Older clients continue to use the low-level controls below.
+
+In the project's **Source control** settings, choose a **Target lane** or use the repository's
+configured upstream. Start a new chat on that target; T3 prepares a named task lane before the agent
+works. The thread details section shows **Changes**, one sharing action, and the current status.
+
+- **When asked to share** is the default. Ask the agent to share the work, or choose **Share for
+  review**. T3 prepares the message, saves the task, publishes its lane and opens a proposal. Later
+  tasks offer **Update proposal**. You do not need to copy change IDs.
+- **After completed tasks** saves and publishes only after the agent explicitly marks the whole
+  task ready. Intermediate replies, clarifications and subagent completions do not publish. The
+  first proposal still needs a sharing request; later tasks update an existing open proposal.
+- Set **Attach agent transcript** under **Project settings → Source control**. **Off** attaches
+  nothing and is the default for projects without an earlier preference. **Originating prompt only**
+  keeps the first eligible prompt. **Visible prompts and replies** keeps the visible conversation
+  from completed turns in this chat since its previous successful task commit. Hidden reasoning,
+  tool output, inherited chat and attachment bodies are excluded at every level.
+- The Tovio repository's observed-capture policy can narrow either project or task settings to the
+  originating prompt or disable capture. Tovio scans captured text and seals it under active
+  protected-file policies, including when only clear files changed.
+- **More Tovio actions → Task options and details** lets one task stay local, postpone publication,
+  or use a different transcript level. **Save locally** never publishes. If publication fails, **Saved locally ·
+  publication pending** means retry will reuse the existing commit.
+- Use checkpoint rewind for uncommitted turns. For a saved task, **Undo task locally** creates a
+  forward reversal with provenance. It preserves shared history and stays local until you explicitly
+  share it. Conversation-only rewind is also available.
+
+The agent normally supplies the message. A client-triggered share can use the configured source-control
+writer and writing style; the preview currently requires Codex for that fallback because it enforces
+a context-only writer with no workspace-reading tools. It receives names/status summaries and recent
+commit subjects, without file patches. Other writers require an agent-prepared message.
+
+Incoming sync runs before work and at safe idle boundaries. It waits while the agent is active or
+files are dirty, uses native throttling and conflict-free integration, and never publishes in the
+background. A checkout, lane, origin, policy, permission or checkpoint mismatch preserves the work
+and reports the action needed before retrying.
+
+#### Low-level controls
+
+On web and desktop, use **Attach latest agent turn** in the commit form to save the last completed
+turn's prompt and visible replies with the change. The server CLI must report
+`stdin_transcript: true`. Tovio policy can limit capture to the prompt or turn it off. Tovio scans
+the transcript for secrets before writing the commit and seals it when the commit touches protected
+files. Use `tovio log --session <change-id>` to read the saved session, subject to your Tovio access.
+
 Use the project's TOVIO controls to inspect changes, switch lanes, commit, pull, or push. To create a
 proposal in Tovio Cloud, push the committed change first and enter its `chg:` ID and target lane.
 Open a proposal to review its pinned revision. Older servers supply review pins on lanes configured

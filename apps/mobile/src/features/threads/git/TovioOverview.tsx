@@ -1,207 +1,144 @@
-import type {
-  EnvironmentId,
-  TovioInspectInput,
-  TovioInspectResult,
-  TovioMutateInput,
-  TovioStatus,
+import {
+  type EnvironmentId,
+  type ThreadId,
+  type TovioStatus,
+  type TovioTaskRequest,
+  limitTovioTranscriptMode,
+  tovioTranscriptLabels,
+  tovioTranscriptModeFromLegacy,
 } from "@t3tools/contracts";
 import { useState, useTransition } from "react";
-import { Linking, TextInput, View } from "react-native";
-import { uuidv4 } from "../../../lib/uuid";
+import { Linking, View } from "react-native";
 import { AppText as Text } from "../../../components/ui/AppText";
 import { ListRow } from "../../../components/ui/ListRow";
 import { ListSection } from "../../../components/ui/ListSection";
 import { useAtomCommand } from "../../../state/use-atom-command";
+import { useEnvironmentQuery } from "../../../state/query";
 import { vcsEnvironment } from "../../../state/vcs";
+import { tovioTaskPresentation } from "@t3tools/client-runtime/state/tovioTask";
+import { TovioLegacyOverview } from "./TovioLegacyOverview";
 
-export function TovioOverview({
-  cwd,
-  environmentId,
-  status,
-  canWrite,
-  canReview,
-}: {
+type Props = {
   cwd: string;
   environmentId: EnvironmentId;
+  threadId: ThreadId;
   status: TovioStatus;
   canWrite: boolean;
   canReview: boolean;
-}) {
+  onOpenChanges: () => void;
+};
+export function TovioOverview(props: Props) {
+  return props.status.task_workflow ? (
+    <TaskOverview {...props} />
+  ) : (
+    <TovioLegacyOverview {...props} />
+  );
+}
+function TaskOverview(props: Props) {
+  const { environmentId, threadId, status, canWrite, onOpenChanges } = props;
+  const task = useEnvironmentQuery(
+    vcsEnvironment.tovioTaskStatus({ environmentId, input: { threadId } }),
+  );
+  const workflow = task.data;
   const [pending, startTransition] = useTransition();
-  const [result, setResult] = useState<TovioInspectResult | null>(null);
-  const [message, setMessage] = useState("");
-  const [lane, setLane] = useState("");
-  const [target, setTarget] = useState("main");
-  const [change, setChange] = useState("");
-  const [requestId, setRequestId] = useState<string | null>(null);
-  const inspect = useAtomCommand(vcsEnvironment.inspectTovio);
-  const mutate = useAtomCommand(vcsEnvironment.mutateTovio);
-  const writeDisabled = pending || !canWrite;
-  const load = (input: TovioInspectInput) =>
+  const [more, setMore] = useState(false);
+  const [transcriptOptions, setTranscriptOptions] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const runTask = useAtomCommand(vcsEnvironment.runTovioTask);
+  const presentation = tovioTaskPresentation(workflow, status, pending);
+  const { busy, url: openUrl } = presentation;
+  const transcriptMode =
+    workflow?.transcriptMode ?? tovioTranscriptModeFromLegacy(workflow?.attachTranscript ?? false);
+  const effectiveTranscript = limitTovioTranscriptMode(transcriptMode, status.transcript_capture);
+  const canSetTranscript =
+    workflow != null && (workflow.transcriptConfigurable ?? workflow.commit == null);
+  const run = (
+    intent: TovioTaskRequest["intent"],
+    options?: Pick<TovioTaskRequest, "publication" | "transcriptMode">,
+  ) =>
     startTransition(async () => {
-      const inspected = await inspect({ environmentId, input });
-      setResult(inspected._tag === "Success" ? inspected.value : null);
+      setError(null);
+      const result = await runTask({ environmentId, input: { threadId, intent, ...options } });
+      if (result._tag !== "Success")
+        setError("The task action could not finish. Your files are preserved.");
+      else setTranscriptOptions(false);
     });
-  const run = (action: TovioMutateInput["action"]) =>
-    startTransition(async () => {
-      if (action.kind === "decide") setResult(null);
-      const mutated = await mutate({ environmentId, input: { cwd, action } });
-      if (mutated._tag !== "Success") {
-        if (action.kind === "decide") {
-          const refreshed = await inspect({
-            environmentId,
-            input: { cwd, operation: "review", proposal: action.proposal.id },
-          });
-          if (refreshed._tag === "Success") setResult(refreshed.value);
-        }
-        return;
-      }
-      setResult(null);
-      if (action.kind === "commit") setMessage("");
-      if (action.kind === "createLane") setLane("");
-      if (action.kind === "propose") {
-        setChange("");
-        setRequestId(null);
-      }
-    });
-
   return (
     <ListSection>
-      <View className="gap-1 px-3 py-2">
-        <Text>TOVIO · {status.lane}</Text>
-        <Text>Change {status.change ?? "Unborn"}</Text>
-        <Text>Lane tip {status.head ?? "No commit"}</Text>
-        <Text>
-          {status.changes.length} changed · {status.conflicts.length} conflicted
-        </Text>
-      </View>
       <ListRow
-        label="View diff"
-        disabled={pending}
-        onPress={() => load({ cwd, operation: "diff" })}
-      />
-      {result?.operation === "diff" && <Text selectable>{result.changes.join("\n")}</Text>}
-      <ListRow label="Lanes" disabled={pending} onPress={() => load({ cwd, operation: "lanes" })} />
-      {result?.operation === "lanes" &&
-        result.lanes.map((entry) => (
-          <ListRow
-            key={entry.name}
-            label={entry.name}
-            description={entry.current ? "Current" : "Switch lane"}
-            disabled={writeDisabled || entry.current}
-            onPress={() => run({ kind: "switchLane", lane: entry.name })}
-          />
-        ))}
-      <TextInput
-        accessibilityLabel="New lane"
-        placeholder="New lane"
-        value={lane}
-        onChangeText={setLane}
-        className="px-3 py-2 text-foreground"
+        label={presentation.label}
+        description={workflow?.detail ?? presentation.status}
+        disabled={busy || (!canWrite && !openUrl) || !workflow}
+        onPress={() => {
+          if (openUrl) void Linking.openURL(openUrl);
+          else run("share");
+        }}
       />
       <ListRow
-        label="Create lane"
-        disabled={writeDisabled || !lane.trim()}
-        onPress={() => run({ kind: "createLane", lane: lane.trim() })}
+        label="Changes"
+        description={`${status.changes.length} changed · ${status.conflicts.length} conflicted`}
+        onPress={onOpenChanges}
       />
-      <TextInput
-        accessibilityLabel="Commit message"
-        placeholder="Commit message"
-        value={message}
-        onChangeText={setMessage}
-        className="px-3 py-2 text-foreground"
-      />
-      <ListRow
-        label="Commit change"
-        disabled={writeDisabled || status.clean || !message.trim()}
-        onPress={() => run({ kind: "commit", message: message.trim() })}
-      />
-      <ListRow label="Pull" disabled={writeDisabled} onPress={() => run({ kind: "pull" })} />
-      <ListRow label="Push" disabled={writeDisabled} onPress={() => run({ kind: "push" })} />
-      {canReview && (
+      <ListRow label="More actions" onPress={() => setMore(!more)} />
+      {(task.error || error) && (
+        <View className="px-3 py-2">
+          <Text>{error ?? task.error}</Text>
+        </View>
+      )}
+      {more && (
         <>
-          <TextInput
-            accessibilityLabel="Proposal target lane"
-            value={target}
-            editable={requestId === null}
-            onChangeText={setTarget}
-            className="px-3 py-2 text-foreground"
+          <ListRow label="Save locally" disabled={busy || !canWrite} onPress={() => run("save")} />
+          <ListRow
+            label="Retry pending publication"
+            disabled={busy || !canWrite || !workflow?.commit}
+            onPress={() => run("retry")}
           />
           <ListRow
-            label="List Tovio Cloud proposals"
-            disabled={pending || !target.trim()}
-            onPress={() => load({ cwd, operation: "proposals", target: target.trim() })}
-          />
-          <TextInput
-            accessibilityLabel="Committed change ID"
-            placeholder="Committed change ID"
-            value={change}
-            editable={requestId === null}
-            onChangeText={setChange}
-            className="px-3 py-2 text-foreground"
+            label="Undo task locally"
+            description="Leave shared history intact. The reversal stays local until explicitly shared."
+            disabled={busy || !canWrite || !workflow?.commit || workflow.phase === "undone"}
+            onPress={() => run("undo")}
           />
           <ListRow
-            label={requestId ? "Retry proposal" : "Create proposal"}
-            disabled={writeDisabled || !target.trim() || !change.trim()}
-            onPress={() => {
-              const id = requestId ?? `prop:${uuidv4().replaceAll("-", "")}`;
-              setRequestId(id);
-              run({ kind: "propose", change: change.trim(), target: target.trim(), requestId: id });
-            }}
+            label="Keep this task local"
+            disabled={busy || !canWrite}
+            onPress={() => run("configure", { publication: "local-only" })}
           />
-          {requestId && <Text selectable>{requestId}</Text>}
-          {result?.operation === "proposals" &&
-            result.proposals.map((proposal) => (
+          <ListRow
+            label="Task transcript"
+            description={
+              canSetTranscript
+                ? tovioTranscriptLabels[effectiveTranscript] +
+                  (effectiveTranscript !== transcriptMode ? " · Limited by repository policy" : "")
+                : "Available before the task is saved"
+            }
+            disabled={busy || !canWrite || !canSetTranscript}
+            onPress={() => setTranscriptOptions(!transcriptOptions)}
+          />
+          {transcriptOptions && canSetTranscript && (
+            <>
               <ListRow
-                key={proposal.id}
-                label={proposal.id}
-                description={proposal.state}
-                disabled={pending}
-                onPress={() => load({ cwd, operation: "review", proposal: proposal.id })}
+                label="Use project default"
+                disabled={busy}
+                onPress={() => run("configure", { transcriptMode: "project-default" })}
               />
-            ))}
-          {result?.operation === "review" && (
-            <View className="gap-2 px-3 py-2">
-              <Text>
-                {result.proposal.id} · Revision {result.proposal.revision}
-              </Text>
-              <Text>Commit {result.proposal.commit}</Text>
-              {result.webUrl && (
+              {(["off", "prompt", "full"] as const).map((mode) => (
                 <ListRow
-                  label="Open in Tovio Cloud"
-                  onPress={() => {
-                    const url = result.webUrl;
-                    if (url?.startsWith("https://")) void Linking.openURL(url);
-                  }}
+                  key={mode}
+                  label={tovioTranscriptLabels[mode]}
+                  disabled={busy}
+                  onPress={() => run("configure", { transcriptMode: mode })}
                 />
-              )}
-              {result.review.files.map((file) => (
-                <View key={file.path}>
-                  <Text>
-                    {file.path} · {file.marker}
-                  </Text>
-                  <Text selectable>
-                    {file.hunks?.map((line) => `${line.sign}${line.text}`).join("\n") ??
-                      "Content is unavailable to this identity."}
-                  </Text>
-                </View>
               ))}
-              <ListRow
-                label="Approve"
-                disabled={writeDisabled}
-                onPress={() =>
-                  run({ kind: "decide", proposal: result.proposal, decision: "approve" })
-                }
-              />
-              <ListRow
-                label="Request changes"
-                disabled={writeDisabled}
-                onPress={() =>
-                  run({ kind: "decide", proposal: result.proposal, decision: "request-changes" })
-                }
-              />
-            </View>
+            </>
           )}
+          <View className="px-3 py-2">
+            <Text>Lane {status.lane}</Text>
+            <Text>Target {workflow?.target ?? "Choose in project settings"}</Text>
+            <Text>Change {workflow?.change ?? status.change}</Text>
+            <Text>Commit {workflow?.commit ?? status.head}</Text>
+          </View>
+          <TovioLegacyOverview {...props} />
         </>
       )}
     </ListSection>

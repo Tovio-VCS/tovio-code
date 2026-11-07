@@ -30,6 +30,7 @@ export interface Request<S extends Schema.Top> {
   readonly outputSchema: S;
   readonly modelSelection: ModelSelection;
   readonly attachments?: ReadonlyArray<ChatAttachment> | undefined;
+  readonly contextOnly?: boolean | undefined;
   /** Investigate cwd with read-only tools across turns; fail if the runner cannot guarantee read-only access. */
   readonly investigate?: { readonly timeoutMs: number } | undefined;
 }
@@ -71,13 +72,24 @@ export const decodeJsonReply = <S extends Schema.Top>(
   );
 };
 
-export function fromRunner(name: string, run: Runner): ProviderTextGeneration {
+export function fromRunner(
+  name: string,
+  run: Runner,
+  capabilities: { readonly contextOnly?: boolean } = {},
+): ProviderTextGeneration {
   const generateCommitMessage: ProviderTextGeneration["generateCommitMessage"] = Effect.fn(
     `${name}.generateCommitMessage`,
   )(function* (input) {
+    if (input.contextOnly && !capabilities.contextOnly) {
+      return yield* new TextGenerationError({
+        operation: "generateCommitMessage",
+        detail: `${name} cannot guarantee a context-only writer. Choose Codex as the source control writer, or ask the task agent to prepare a commit message.`,
+      });
+    }
     const generated = yield* run({
       operation: "generateCommitMessage",
       cwd: input.cwd,
+      contextOnly: input.contextOnly,
       modelSelection: input.modelSelection,
       ...buildCommitMessagePrompt({
         branch: input.branch,

@@ -254,6 +254,16 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
           key={selectedThreadCwd}
           cwd={selectedThreadCwd}
           environmentId={selectedThread.environmentId}
+          threadId={threadId}
+          onOpenChanges={() => {
+            const params = { environmentId, threadId };
+            if (presentation === "sheet")
+              navigation.dispatch(StackActions.replace("ThreadReview", params));
+            else
+              presentRoute(() =>
+                navigation.dispatch(CommonActions.navigate("ThreadReview", params)),
+              );
+          }}
           status={gitStatus.data.tovio}
           canWrite={canWriteSourceControl}
           canReview={

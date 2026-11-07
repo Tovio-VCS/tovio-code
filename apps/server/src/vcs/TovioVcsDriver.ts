@@ -20,9 +20,13 @@ import * as Schema from "effect/Schema";
 
 import * as VcsDriver from "./VcsDriver.ts";
 import * as VcsProcess from "./VcsProcess.ts";
+import { TaskContext, TaskReceipt, TaskReceiptLookup, TaskSync } from "./TovioTaskContract.ts";
 
 export const enabled = HostProcess.Environment.pipe(
   Effect.map((env) => env.T3CODE_ENABLE_TOVIO === "1"),
+);
+const taskWorkflowsEnabled = HostProcess.Environment.pipe(
+  Effect.map((env) => env.T3CODE_ENABLE_TOVIO_TASKS === "1"),
 );
 
 const unavailable = (operation: string, detail: string) =>
@@ -33,7 +37,22 @@ const Capabilities = Schema.Struct({
   vcs: Schema.Literal(true),
   forge_review: Schema.optional(Schema.Boolean),
   checkpoints: Schema.optional(Schema.Boolean),
+  stdin_transcript: Schema.optional(Schema.Boolean),
+  task_workflow: Schema.optional(Schema.Literal(1)),
 });
+const ObservedCommit = Schema.Struct({
+  observed_session: Schema.Struct({
+    class: Schema.Literal("observed"),
+    attested: Schema.Literal(false),
+  }),
+});
+const commitTranscriptErrors: Readonly<Record<string, string>> = {
+  "TVO-PROV-002": "Tovio could not seal the transcript for the protected files in this change.",
+  "TVO-PROV-007":
+    "Tovio detected a possible secret in the transcript. Commit without attaching it.",
+  "TVO-PROV-008": "Tovio policy disables transcript capture for this repository.",
+  "TVO-PROV-009": "Tovio could not read or validate the transcript.",
+};
 const Repository = Schema.Struct({ root: Schema.String });
 const Files = Schema.Struct({ paths: Schema.Array(Schema.String) });
 const Remotes = Schema.Struct({
@@ -102,6 +121,9 @@ function mutationArgs(action: TovioMutateInput["action"]): ReadonlyArray<string>
         `--change=${action.change}`,
         `--target=${action.target}`,
         `--request-id=${action.requestId}`,
+        ...(action.amend ? [`--amend=${action.amend}`] : []),
+        ...(action.commit ? [`--commit=${action.commit}`] : []),
+        ...(action.origin ? [`--origin=${action.origin}`] : []),
       ];
     case "decide":
       return [
@@ -141,11 +163,13 @@ export const make = Effect.gen(function* () {
     args: ReadonlyArray<string>,
     schema: Schema.Decoder<A>,
     timeoutMs = 15_000,
+    stdin?: string,
   ) {
     const result = yield* execute({
       operation,
       cwd,
       args: ["--json", "--no-sync", ...args],
+      ...(stdin !== undefined ? { stdin } : {}),
       timeoutMs,
       maxOutputBytes: 8_000_000,
       allowNonZeroExit: true,
@@ -156,9 +180,14 @@ export const make = Effect.gen(function* () {
       const failure = decodeCliError(result.stdout);
       const code =
         Option.isSome(failure) && /^TVO-[A-Z]+-\d+$/u.test(failure.value.error.code)
-          ? ` (${failure.value.error.code})`
-          : "";
-      return yield* unavailable(operation, `TOVIO refused the operation${code}.`);
+          ? failure.value.error.code
+          : undefined;
+      const detail =
+        stdin !== undefined && code !== undefined ? commitTranscriptErrors[code] : undefined;
+      return yield* unavailable(
+        operation,
+        detail ?? `TOVIO refused the operation${code === undefined ? "" : ` (${code})`}.`,
+      );
     }
     return yield* decodeCliResult(result.stdout).pipe(
       Effect.flatMap(({ result }) => Schema.decodeUnknownEffect(schema)(result)),
@@ -187,6 +216,33 @@ export const make = Effect.gen(function* () {
           ),
       ),
     );
+
+  const taskJson = Effect.fn("TovioVcsDriver.task")(function* <A>(
+    cwd: string,
+    args: ReadonlyArray<string>,
+    schema: Schema.Decoder<A>,
+    stdin?: string,
+  ) {
+    if (!(yield* taskWorkflowsEnabled))
+      return yield* unavailable(
+        "TovioVcsDriver.task",
+        "The agent-driven Tovio workflow is not enabled on this server.",
+      );
+    if ((yield* probe(cwd)).task_workflow !== 1) {
+      return yield* unavailable(
+        "TovioVcsDriver.task",
+        "Update the server's Tovio CLI to use the task workflow.",
+      );
+    }
+    return yield* json(
+      "TovioVcsDriver.task",
+      cwd,
+      ["integration", "task", ...args],
+      schema,
+      120_000,
+      stdin,
+    );
+  });
 
   const findRoot = Effect.fn("TovioVcsDriver.findRoot")(function* (cwd: string) {
     let folder = path.resolve(cwd);
@@ -381,17 +437,81 @@ export const make = Effect.gen(function* () {
   const driver = VcsDriver.VcsDriver.of({
     execute,
     tovio: {
+      tasks: {
+        context: (cwd) => taskJson(cwd, ["context"], TaskContext),
+        prepare: (cwd, lane, target) =>
+          taskJson(cwd, ["prepare", `--lane=${lane}`, `--target=${target}`], TaskContext),
+        save: (input) =>
+          taskJson(
+            input.cwd,
+            [
+              "commit",
+              `--id=${input.id}`,
+              `--checkpoint=${input.checkpoint}`,
+              `--message=${input.message}`,
+              ...(input.transcript !== undefined ? ["--transcript"] : []),
+            ],
+            TaskReceipt,
+            input.transcript,
+          ),
+        receipt: (cwd, id) => taskJson(cwd, ["receipt", `--id=${id}`], TaskReceiptLookup),
+        publish: (cwd, id, includeUndo) =>
+          taskJson(
+            cwd,
+            ["publish", `--id=${id}`, ...(includeUndo ? ["--include-undo"] : [])],
+            Schema.Struct({ published: Schema.Literal(true), result: TaskReceipt }),
+          ).pipe(Effect.asVoid),
+        sync: (cwd) => taskJson(cwd, ["sync"], TaskSync),
+        undo: (cwd, id) => taskJson(cwd, ["undo", `--id=${id}`], TaskReceipt),
+      },
       canCheckpoint: Effect.fn("TovioVcsDriver.canCheckpoint")(function* (cwd) {
         const root = yield* requireRoot(cwd);
         return (
           path.relative(root, path.resolve(cwd)) === "" && (yield* probe(root)).checkpoints === true
         );
       }),
-      status: Effect.fn("TovioVcsDriver.status")((cwd) =>
-        json("TovioVcsDriver.status", cwd, ["integration", "status"], TovioStatus),
-      ),
+      status: Effect.fn("TovioVcsDriver.status")(function* (cwd) {
+        const status = yield* json(
+          "TovioVcsDriver.status",
+          cwd,
+          ["integration", "status"],
+          TovioStatus,
+        );
+        return {
+          ...status,
+          task_workflow: status.task_workflow === true && (yield* taskWorkflowsEnabled),
+        };
+      }),
       inspect,
-      mutate: Effect.fn("TovioVcsDriver.mutate")(function* (input) {
+      mutate: Effect.fn("TovioVcsDriver.mutate")(function* (input, transcript) {
+        if (input.action.kind === "commit") {
+          const { stdin_transcript } = yield* probe(input.cwd);
+          if (input.action.transcript !== undefined) {
+            if (!stdin_transcript || transcript === undefined) {
+              return yield* unavailable(
+                "TovioVcsDriver.commit",
+                "This commit requires a Tovio CLI with transcript attachment support.",
+              );
+            }
+            yield* json(
+              "TovioVcsDriver.commit",
+              input.cwd,
+              [...mutationArgs(input.action), "--session-from=-"],
+              ObservedCommit,
+              120_000,
+              transcript,
+            );
+            return;
+          }
+          yield* json(
+            "TovioVcsDriver.commit",
+            input.cwd,
+            [...mutationArgs(input.action), ...(stdin_transcript ? ["--no-session"] : [])],
+            Schema.Unknown,
+            120_000,
+          );
+          return;
+        }
         if (input.action.kind === "propose" || input.action.kind === "decide") {
           yield* requireReview(input.cwd);
         }

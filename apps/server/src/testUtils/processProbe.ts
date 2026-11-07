@@ -24,6 +24,11 @@ export const makeProcessProbe = Effect.gen(function* () {
       sockets.delete(socket);
       Deferred.doneUnsafe(exited, Effect.void);
     });
+    socket.on("error", (error: NodeJS.ErrnoException) => {
+      // Terminating a Windows fixture may reset its probe connection before close.
+      // Only that expected shutdown is ignored; other transport failures fail the waiter.
+      if (error.code !== "ECONNRESET") Deferred.doneUnsafe(exited, Effect.die(error));
+    });
   });
   yield* Effect.acquireRelease(
     Effect.callback<void, Error>((resume) => {

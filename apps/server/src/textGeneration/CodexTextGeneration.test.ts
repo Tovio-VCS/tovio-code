@@ -196,6 +196,47 @@ function withFakeCodexEnv<A, E, R>(
 }
 
 it.layer(layerCodexTextGenerationTest)("CodexTextGeneration", (it) => {
+  it.effect("isolates a context-only writer from checkout files and reading tools", () =>
+    withFakeCodexEnv(
+      {
+        output: JSON.stringify({ subject: "Update greeting", body: "" }),
+        requireArg:
+          '--config features.shell_tool=false --config features.view_image=false --config features.skills=false --config features.js_repl=false --config features.multi_agent=false --config features.image_generation=false --config web_search="disabled" --config project_doc_max_bytes=0',
+      },
+      (writer) =>
+        Effect.gen(function* () {
+          const result = yield* writer.generateCommitMessage({
+            cwd: process.cwd(),
+            branch: "task/greeting",
+            stagedSummary: "M note.txt",
+            stagedPatch: "",
+            contextOnly: true,
+            modelSelection: DEFAULT_TEST_MODEL_SELECTION,
+          });
+          expect(result.subject).toBe("Update greeting");
+        }),
+    ),
+  );
+
+  it.effect("refuses a context-only writer when MCP isolation cannot be verified", () =>
+    withFakeCodexEnv({ output: "", mcpServers: 2 }, (writer) =>
+      Effect.gen(function* () {
+        const result = yield* writer
+          .generateCommitMessage({
+            cwd: process.cwd(),
+            branch: null,
+            stagedSummary: "M note.txt",
+            stagedPatch: "",
+            contextOnly: true,
+            modelSelection: DEFAULT_TEST_MODEL_SELECTION,
+          })
+          .pipe(Effect.exit);
+        expect(Exit.isFailure(result)).toBe(true);
+        if (Exit.isFailure(result)) expect(Cause.pretty(result.cause)).toContain("MCP isolation");
+      }),
+    ),
+  );
+
   it.effect.each(["exec", "mcp list"] as const)(
     "kills a stalled %s CLI when its request is interrupted",
     (command) =>

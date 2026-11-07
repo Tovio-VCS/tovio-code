@@ -207,20 +207,31 @@ export function RevertConfirmHost(props: {
         if (!open) closeThreadOverlay(revertConfirmAtom);
       }}
     >
-      <AlertDialogPopup>
-        <AlertDialogHeader>
+      <AlertDialogPopup className="sm:max-w-xl">
+        <AlertDialogHeader className="text-left">
           <AlertDialogTitle>Edit from here?</AlertDialogTitle>
           <AlertDialogDescription>
             Rewind chat to before this message. Your prompt and attachments return to the composer.
-            “Revert files too” also undoes your own edits.
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogClose render={<Button variant="outline" />}>Cancel</AlertDialogClose>
-          <Button variant="destructive-outline" onClick={() => confirm(true)}>
-            Revert files too
-          </Button>
-          <Button onClick={() => confirm(false)}>Revert and keep changes</Button>
+        <div className="grid gap-4 px-6 pb-5 sm:grid-cols-2">
+          <div className="flex flex-col items-start justify-between gap-2 border-t border-border pt-3">
+            <p className="text-sm text-muted-foreground">Keep your current working files.</p>
+            <Button variant="outline" size="multiline" onClick={() => confirm(false)}>
+              Revert and keep changes
+            </Button>
+          </div>
+          <div className="flex flex-col items-start justify-between gap-2 border-t border-border pt-3">
+            <p className="text-sm text-muted-foreground">
+              Restore the earlier files. This also undoes your own edits.
+            </p>
+            <Button variant="destructive-outline" size="multiline" onClick={() => confirm(true)}>
+              Revert files too
+            </Button>
+          </div>
+        </div>
+        <AlertDialogFooter variant="bare">
+          <AlertDialogClose render={<Button variant="ghost" />}>Cancel</AlertDialogClose>
         </AlertDialogFooter>
       </AlertDialogPopup>
     </AlertDialog>

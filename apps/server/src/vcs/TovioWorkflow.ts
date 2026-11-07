@@ -8,6 +8,7 @@ import * as Effect from "effect/Effect";
 
 import * as KnownWorkspaces from "../workspace/KnownWorkspaces.ts";
 import { withWorkspaceLease } from "../workspace/workspaceLease.ts";
+import * as TovioTranscript from "./TovioTranscript.ts";
 import * as VcsDriverRegistry from "./VcsDriverRegistry.ts";
 
 export const make = Effect.gen(function* () {
@@ -49,7 +50,15 @@ export const make = Effect.gen(function* () {
     }),
     mutate: Effect.fn("TovioWorkflow.mutate")(function* (input: TovioMutateInput) {
       const { root, driver } = yield* resolve(input.cwd);
-      yield* withWorkspaceLease(root, driver.mutate({ ...input, cwd: root }));
+      const selection = input.action.kind === "commit" ? input.action.transcript : undefined;
+      yield* withWorkspaceLease(
+        root,
+        Effect.gen(function* () {
+          const transcript =
+            selection === undefined ? undefined : yield* TovioTranscript.capture(selection, root);
+          yield* driver.mutate({ ...input, cwd: root }, transcript);
+        }),
+      );
     }),
   };
 });

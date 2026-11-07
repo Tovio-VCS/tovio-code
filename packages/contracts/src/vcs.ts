@@ -1,5 +1,80 @@
 import * as Schema from "effect/Schema";
-import { NonNegativeInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { NonNegativeInt, RunId, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+
+export const TovioTranscriptMode = Schema.Literals(["off", "prompt", "full"]);
+export type TovioTranscriptMode = typeof TovioTranscriptMode.Type;
+
+export function tovioTranscriptModeFromLegacy(attach: boolean): TovioTranscriptMode {
+  return attach ? "full" : "off";
+}
+
+export function limitTovioTranscriptMode(
+  preference: TovioTranscriptMode,
+  policy: TovioTranscriptMode | null | undefined,
+): TovioTranscriptMode {
+  if (preference === "off" || policy == null || policy === "off") return "off";
+  return policy === "prompt" ? "prompt" : preference;
+}
+
+export const tovioTranscriptLabels = {
+  off: "Off",
+  prompt: "Originating prompt only",
+  full: "Visible prompts and replies",
+} satisfies Record<TovioTranscriptMode, string>;
+
+export const TovioTaskIntent = Schema.Literals([
+  "ready",
+  "share",
+  "save",
+  "publish",
+  "retry",
+  "undo",
+  "configure",
+]);
+export const TovioTaskRequest = Schema.Struct({
+  threadId: ThreadId,
+  intent: TovioTaskIntent,
+  runId: Schema.optional(RunId),
+  message: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(8192))),
+  includeTranscript: Schema.optional(Schema.Boolean),
+  transcriptMode: Schema.optional(
+    Schema.Union([TovioTranscriptMode, Schema.Literal("project-default")]),
+  ),
+  publication: Schema.optional(Schema.Literals(["project-default", "local-only", "later"])),
+  target: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(256))),
+});
+export type TovioTaskRequest = typeof TovioTaskRequest.Type;
+export const TovioTaskState = Schema.Struct({
+  capable: Schema.Boolean,
+  mode: Schema.Literals(["on-request", "after-task"]),
+  attachTranscript: Schema.Boolean,
+  transcriptMode: Schema.optional(TovioTranscriptMode),
+  transcriptOverride: Schema.optional(Schema.NullOr(TovioTranscriptMode)),
+  transcriptConfigurable: Schema.optional(Schema.Boolean),
+  target: Schema.NullOr(Schema.String),
+  phase: Schema.Literals([
+    "idle",
+    "ready",
+    "waiting",
+    "preparing",
+    "saving",
+    "saved",
+    "publishing",
+    "published",
+    "proposing",
+    "complete",
+    "blocked",
+    "undone",
+  ]),
+  operationId: Schema.NullOr(Schema.String),
+  change: Schema.NullOr(Schema.String),
+  commit: Schema.NullOr(Schema.String),
+  proposalId: Schema.NullOr(Schema.String),
+  proposalUrl: Schema.NullOr(Schema.String),
+  detail: Schema.NullOr(Schema.String),
+  syncState: Schema.String,
+});
+export type TovioTaskState = typeof TovioTaskState.Type;
 
 export const VcsDriverKind = Schema.Literals(["git", "jj", "tovio", "unknown"]);
 export type VcsDriverKind = typeof VcsDriverKind.Type;
@@ -13,6 +88,8 @@ export const TovioStatus = Schema.Struct({
   behind_tip: Schema.Boolean,
   changes: Schema.Array(Schema.Struct({ path: Schema.String, status: Schema.String })),
   conflicts: Schema.Array(Schema.Struct({ path: Schema.String })),
+  transcript_capture: Schema.optional(Schema.NullOr(TovioTranscriptMode)),
+  task_workflow: Schema.optional(Schema.Boolean),
 });
 export type TovioStatus = typeof TovioStatus.Type;
 
@@ -93,6 +170,9 @@ export const TovioMutateInput = Schema.Struct({
     Schema.Struct({
       kind: Schema.Literal("commit"),
       message: TrimmedNonEmptyString.check(Schema.isMaxLength(8_192)),
+      transcript: Schema.optional(
+        Schema.Struct({ threadId: ThreadId, includeReplies: Schema.Boolean }),
+      ),
     }),
     Schema.Struct({
       kind: Schema.Literals(["createLane", "switchLane"]),
@@ -104,6 +184,9 @@ export const TovioMutateInput = Schema.Struct({
       change: TrimmedNonEmptyString.check(Schema.isMaxLength(64)),
       target: TovioTarget,
       requestId: Schema.String.check(Schema.isPattern(/^prop:[a-f0-9]{32}$/u)),
+      origin: Schema.optional(TovioDigest),
+      amend: Schema.optional(TovioProposalId),
+      commit: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(72))),
     }),
     Schema.Struct({
       kind: Schema.Literal("decide"),

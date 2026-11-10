@@ -82,6 +82,8 @@ const SETTINGS_SEARCH_TERMS = {
     "auth",
   ],
   SettingsEnvironmentSourceControl: [
+    "tovio",
+    "attach agent transcript",
     "git",
     "pull requests",
     "co-authors",

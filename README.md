@@ -1,105 +1,45 @@
-# T3 Code
+# Tovio Code
 
-T3 Code is an "agent harness control surface". It enables control of the agents on your machine with a best-in-class mobile app ([iOS](https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824), [Android](https://play.google.com/store/apps/details?id=com.t3tools.t3code)), [web app](https://app.t3.codes) and [Electron-based desktop app](https://t3.codes).
+Tovio Code is a fork of [T3 Code](https://github.com/pingdotgg/t3code) that adds TOVIO version control to the coding agent workspace. It builds on T3 Code's desktop, web, and mobile clients and works with the agent providers you've already configured.
 
-Works with your subscriptions on Claude Code, Codex, Cursor, Grok Build, OpenCode, Google Antigravity, and fx. If they're set up on your computer, T3 Code can control them.
+The fork is where we develop and test the TOVIO workflows. We hope to contribute useful pieces back to the official T3 Code project where they fit its roadmap and contribution process.
 
-## "Wait, what are you selling me?"
+## What the fork adds
 
-Nothing. We built T3 Code because we wanted the best possible development experience with agents. We were inspired by existing solutions like the Codex desktop app, Conductor, Claude Desktop and Cursor Glass, but none met our bar.
+- Open and clone TOVIO repositories, work on lanes, and inspect and save changes alongside existing Git workflows.
+- Save agent work locally or share it for review in Tovio Cloud. The task preview can prepare a lane, write the commit message, and publish the task's changes.
+- Rewind chat turns using TOVIO checkpoints and choose whether to attach eligible agent prompts and replies to a saved change. TOVIO policy and your current access govern protected content.
 
-We wanted something performant, remote-ready, and truly open. If we ever go the wrong direction, we want you to have everything you need to fork and build the editor that you want.
+Feature availability depends on the CLI and server capabilities. See [TOVIO and Tovio Cloud setup](./docs/user/source-control.md#tovio-and-tovio-cloud) for the preview flags, transcript levels, and review requirements.
 
-## Installation
+## Try the fork
 
-> [!WARNING]
-> T3 Code currently supports Codex, Claude, Cursor, Grok Build, OpenCode, Antigravity, and fx. Install and authenticate at least one provider before use:
->
-> - Codex: install [Codex CLI](https://developers.openai.com/codex/cli) and run `codex login`
-> - Claude: install [Claude Code](https://claude.com/product/claude-code) and run `claude auth login`
-> - Cursor: install [Cursor CLI](https://cursor.com/cli) and run `agent login`
-> - Grok Build: install [Grok Build CLI](https://x.ai/cli) and run `grok login`
-> - OpenCode: install [OpenCode](https://opencode.ai) and run `opencode auth login`
-> - Antigravity: enable it in Settings, then use **Install Antigravity** and **Sign in with Google**. No CLI is required.
-> - fx: install [fx](https://fx.sh) and run `fx login` on the machine running the T3 Code server ([setup guide](./docs/user/providers-fx.md))
+Tovio Code is available as a source preview on the integration branch. [Install Vite+](#install-vp), then clone and install the fork:
 
-### Command line
-
-```bash
-curl -fsSL https://t3.codes/install.sh | sh
+```sh
+git clone --branch codex/tovio-integration https://github.com/bghtrbb/t3code.git tovio-code
+cd tovio-code
+vp i
 ```
 
-On Windows, in PowerShell:
+Put a compatible TOVIO CLI on the server machine's `PATH`. Run `tovio --json integration capabilities` and check for `version: 1` and `vcs: true` in the result. Install and sign in to an [agent provider](./docs/user/install.md) on that machine if you want to run agent tasks.
+
+Start the web preview with its own data directory:
+
+```sh
+T3CODE_ENABLE_TOVIO=1 vp run dev --home-dir .t3/tovio-preview --no-seed
+```
+
+On Windows PowerShell:
 
 ```powershell
-irm https://t3.codes/install.ps1 | iex
+$env:T3CODE_ENABLE_TOVIO = "1"
+vp run dev --home-dir .t3/tovio-preview --no-seed
 ```
 
-Then run `t3` to start the server and open the local web app. `t3 service install` keeps it running in the background, `t3 update` moves to a newer release, and `t3 --help` has the full reference.
+Open the pairing URL printed by the dev runner, then open a TOVIO repository as a project. For Electron development, use `vp run dev:desktop` with the same flag and a separate preview data directory. See [development setup](./docs/operations/development.md#choosing-a-dev-process) for the desktop and mobile clients.
 
-To try it once without installing, run `npx t3@latest` instead.
-
-### Desktop app
-
-Install the latest version of the desktop app from [GitHub Releases](https://github.com/pingdotgg/t3code/releases), or from your favorite package registry:
-
-#### Windows (`winget`)
-
-```bash
-winget install T3Tools.T3Code
-```
-
-#### Windows (`scoop`)
-
-```bash
-scoop install extras/t3code
-```
-
-#### macOS (Homebrew)
-
-```bash
-brew install --cask t3-code
-```
-
-#### Debian, Ubuntu (`.deb`)
-
-Download the `.deb` from [GitHub Releases](https://github.com/pingdotgg/t3code/releases), then:
-
-```bash
-sudo apt install ./T3-Code-*.deb
-```
-
-#### Arch Linux (AUR)
-
-Stable:
-
-```bash
-yay -S t3code-bin
-```
-
-Nightly:
-
-```bash
-yay -S t3code-nightly-bin
-```
-
-The AUR packaging is maintained in this repository under [`packaging/aur`](./packaging/aur).
-
-#### Nix (nixpkgs)
-
-```bash
-nix profile add github:NixOS/nixpkgs/nixos-unstable#t3code
-```
-
-The package is maintained in [nixpkgs](https://github.com/NixOS/nixpkgs/tree/nixos-unstable/pkgs/by-name/t3/t3code)
-and includes the desktop app (`t3code-desktop`) and the `t3` command.
-See [Nix installation](./docs/user/install.md#nix-nixpkgs) for NixOS configuration and updates.
-
-## Some notes
-
-We are very very early in this project. Expect bugs.
-
-We are (mostly) not accepting contributions yet. Small fixes may be considered. Big features will not be.
+Official T3 Code installers and packages are available from [T3 Code's download page](https://t3.codes/download).
 
 ## Documentation
 
@@ -120,7 +60,9 @@ Full docs live in [docs/](./docs). There's no docs site yet.
 
 Building from source? Start at [docs/internals/overview.md](./docs/internals/overview.md).
 
-## If you REALLY want to contribute still.... read this first
+## Development and contributions
+
+Use `origin` for this fork and [`upstream`](https://github.com/pingdotgg/t3code) for the official repository. Keep Tovio changes on the integration branch so they can be reviewed and rebased as upstream changes.
 
 ### Install `vp`
 
@@ -140,14 +82,6 @@ irm https://vite.plus/ps1 | iex
 
 Checkout their getting started guide for more information: https://viteplus.dev/guide/
 
-### Install dependencies
+For fork issues, use the [Tovio Code issue tracker](https://github.com/bghtrbb/t3code/issues). For proposed upstream changes, follow [T3 Code's contribution guide](https://github.com/pingdotgg/t3code/blob/main/CONTRIBUTING.md).
 
-```bash
-vp i
-```
-
-Read [CONTRIBUTING.md](./CONTRIBUTING.md) before reporting a bug or opening a PR.
-
-Have a feature request? Start an [Ideas discussion](https://github.com/pingdotgg/t3code/discussions/categories/ideas).
-
-Need support? Join the [Discord](https://discord.gg/jn4EGJjrvv).
+Tovio Code retains T3 Tools Inc.'s copyright and the [MIT license](./LICENSE).

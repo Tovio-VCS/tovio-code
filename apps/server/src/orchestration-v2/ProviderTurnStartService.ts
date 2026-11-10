@@ -26,7 +26,9 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import * as ServerConfig from "../config.ts";
+import { enabled as tovioEnabled } from "../vcs/TovioVcsDriver.ts";
 import { withWorkspaceLease } from "../workspace/workspaceLease.ts";
+import { TovioTaskHooks } from "../vcs/TovioTaskHooks.ts";
 import * as GitWorkflowService from "../git/GitWorkflowService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderAuthService from "../provider/ProviderAuthService.ts";
@@ -148,6 +150,7 @@ export const layer: Layer.Layer<
 > = Layer.effect(
   ProviderTurnStartServiceV2,
   Effect.gen(function* () {
+    const tovioTaskHooks = yield* TovioTaskHooks;
     const eventSink = yield* EventSink.EventSinkV2;
     const turnAnalytics = yield* ProviderUsageAnalytics.ProviderTurnAnalytics;
     const contextHandoffService = yield* ContextHandoffService.ContextHandoffServiceV2;
@@ -1574,6 +1577,10 @@ export const layer: Layer.Layer<
           ],
         });
       });
+      const tovioContext =
+        goalCommand || projection.thread.interactionMode === "plan"
+          ? ""
+          : yield* tovioTaskHooks.instructions(input.threadId);
       const startWithHandoffs = Effect.fn("ProviderTurnStartService.startWithHandoffs")(
         function* (turnInput: Parameters<typeof session.startTurn>[0], compact = false) {
           const delivery = yield* deliverContextHandoffs({
@@ -1600,7 +1607,12 @@ export const layer: Layer.Layer<
             sideChatHandoff === undefined || compact || goalCommand
               ? ""
               : sideChatHandoff.summaryText;
-          const context = [delivery.context, sideChatContext, restartNote]
+          const context = [
+            delivery.context,
+            sideChatContext,
+            restartNote,
+            compact ? "" : tovioContext,
+          ]
             .filter((part) => part !== "")
             .join("\n\n");
           const { restartContinuationOfRunId: _resumedRunId, ...promptedInput } = turnInput;
@@ -1667,6 +1679,7 @@ export const layer: Layer.Layer<
         effectiveHandoffs.length === 0 &&
         retryHandoff.length === 0 &&
         sideChatHandoff === undefined &&
+        tovioContext === "" &&
         restartNote === "" &&
         !noteContinuation
           ? session
@@ -1729,9 +1742,21 @@ export const layer: Layer.Layer<
           // Storage cleanup removes worktrees under the same lease. Only startup
           // holds it; the provider turn runs after it is released.
           const { thread } = yield* projectionStore.getThreadRecords(input.threadId, []);
-          const providerTurn = yield* thread.worktreePath === null
-            ? start(input)
-            : withWorkspaceLease(path.resolve(thread.worktreePath), start(input));
+          let checkout = thread.worktreePath;
+          if (checkout === null && (yield* tovioEnabled)) {
+            const project = yield* projects
+              .getById(thread.projectId)
+              .pipe(Effect.map(Option.getOrUndefined));
+            if (project && (yield* fileSystem.exists(path.join(project.workspaceRoot, ".tovio")))) {
+              checkout = yield* fileSystem.realPath(project.workspaceRoot);
+            }
+          }
+          const preparedStart = tovioTaskHooks
+            .beforeTurn(input.threadId)
+            .pipe(Effect.andThen(start(input)));
+          const providerTurn = yield* checkout === null
+            ? preparedStart
+            : withWorkspaceLease(path.resolve(checkout), preparedStart);
           if (providerTurn !== undefined) yield* providerTurn;
         },
         (effect, input) =>

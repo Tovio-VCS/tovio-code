@@ -391,6 +391,10 @@
       "types": "./src/state/vcs.ts",
       "default": "./src/state/vcs.ts"
     },
+    "./state/tovioTask": {
+      "types": "./src/state/tovioTask.ts",
+      "default": "./src/state/tovioTask.ts"
+    },
     "./work-log/user-input": {
       "types": "./src/work-log/userInput.ts",
       "default": "./src/work-log/userInput.ts"

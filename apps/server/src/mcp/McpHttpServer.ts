@@ -67,6 +67,8 @@ import {
 } from "./toolkits/preview/tools.ts";
 import * as WorktreeHandlers from "./toolkits/worktree/handlers.ts";
 import { WorktreeToolkit } from "./toolkits/worktree/tools.ts";
+import { TovioTaskToolkit } from "./toolkits/tovioTask/tools.ts";
+import * as TovioTaskHandlers from "./toolkits/tovioTask/handlers.ts";
 import * as WorktreeMcpService from "./WorktreeMcpService.ts";
 import * as PullRequestsHandlers from "./toolkits/pullRequests/handlers.ts";
 import { PullRequestsToolkit } from "./toolkits/pullRequests/tools.ts";
@@ -1202,6 +1204,7 @@ export const layerTools = Layer.mergeAll(
   layerEnvironmentToolkit,
   layerPreviewControlsRegistration,
   layerWorktreeToolkitRegistration,
+  toolkitRegistration(TovioTaskToolkit, TovioTaskHandlers.layer),
   layerPullRequestsToolkit,
   layerDeviceToolkit,
   layerHtmlToolkit,

@@ -1,8 +1,201 @@
 import * as Schema from "effect/Schema";
-import { NonNegativeInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { NonNegativeInt, RunId, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 
-export const VcsDriverKind = Schema.Literals(["git", "jj", "unknown"]);
+export const TovioTranscriptMode = Schema.Literals(["off", "prompt", "full"]);
+export type TovioTranscriptMode = typeof TovioTranscriptMode.Type;
+
+export function tovioTranscriptModeFromLegacy(attach: boolean): TovioTranscriptMode {
+  return attach ? "full" : "off";
+}
+
+export function limitTovioTranscriptMode(
+  preference: TovioTranscriptMode,
+  policy: TovioTranscriptMode | null | undefined,
+): TovioTranscriptMode {
+  if (preference === "off" || policy == null || policy === "off") return "off";
+  return policy === "prompt" ? "prompt" : preference;
+}
+
+export const tovioTranscriptLabels = {
+  off: "Off",
+  prompt: "Originating prompt only",
+  full: "Visible prompts and replies",
+} satisfies Record<TovioTranscriptMode, string>;
+
+export const TovioTaskIntent = Schema.Literals([
+  "ready",
+  "share",
+  "save",
+  "publish",
+  "retry",
+  "undo",
+  "configure",
+]);
+export const TovioTaskRequest = Schema.Struct({
+  threadId: ThreadId,
+  intent: TovioTaskIntent,
+  runId: Schema.optional(RunId),
+  message: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(8192))),
+  includeTranscript: Schema.optional(Schema.Boolean),
+  transcriptMode: Schema.optional(
+    Schema.Union([TovioTranscriptMode, Schema.Literal("project-default")]),
+  ),
+  publication: Schema.optional(Schema.Literals(["project-default", "local-only", "later"])),
+  target: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(256))),
+});
+export type TovioTaskRequest = typeof TovioTaskRequest.Type;
+export const TovioTaskState = Schema.Struct({
+  capable: Schema.Boolean,
+  mode: Schema.Literals(["on-request", "after-task"]),
+  attachTranscript: Schema.Boolean,
+  transcriptMode: Schema.optional(TovioTranscriptMode),
+  transcriptOverride: Schema.optional(Schema.NullOr(TovioTranscriptMode)),
+  transcriptConfigurable: Schema.optional(Schema.Boolean),
+  target: Schema.NullOr(Schema.String),
+  phase: Schema.Literals([
+    "idle",
+    "ready",
+    "waiting",
+    "preparing",
+    "saving",
+    "saved",
+    "publishing",
+    "published",
+    "proposing",
+    "complete",
+    "blocked",
+    "undone",
+  ]),
+  operationId: Schema.NullOr(Schema.String),
+  change: Schema.NullOr(Schema.String),
+  commit: Schema.NullOr(Schema.String),
+  proposalId: Schema.NullOr(Schema.String),
+  proposalUrl: Schema.NullOr(Schema.String),
+  detail: Schema.NullOr(Schema.String),
+  syncState: Schema.String,
+});
+export type TovioTaskState = typeof TovioTaskState.Type;
+
+export const VcsDriverKind = Schema.Literals(["git", "jj", "tovio", "unknown"]);
 export type VcsDriverKind = typeof VcsDriverKind.Type;
+
+export const TovioStatus = Schema.Struct({
+  root: Schema.String,
+  lane: Schema.String,
+  change: Schema.NullOr(Schema.String),
+  head: Schema.NullOr(Schema.String),
+  clean: Schema.Boolean,
+  behind_tip: Schema.Boolean,
+  changes: Schema.Array(Schema.Struct({ path: Schema.String, status: Schema.String })),
+  conflicts: Schema.Array(Schema.Struct({ path: Schema.String })),
+  transcript_capture: Schema.optional(Schema.NullOr(TovioTranscriptMode)),
+  task_workflow: Schema.optional(Schema.Boolean),
+});
+export type TovioStatus = typeof TovioStatus.Type;
+
+const TovioProposalId = TrimmedNonEmptyString.check(
+  Schema.isPattern(/^prop:[a-zA-Z0-9._-]{1,128}$/u),
+);
+const TovioDigest = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/u));
+const TovioTarget = TrimmedNonEmptyString.check(Schema.isMaxLength(256));
+
+export const TovioProposal = Schema.Struct({
+  id: TovioProposalId,
+  change_id: Schema.String,
+  state: Schema.String,
+  target: Schema.String,
+  version: Schema.Int,
+});
+export const TovioPinnedProposal = Schema.Struct({
+  ...TovioProposal.fields,
+  revision: Schema.Int,
+  commit: TovioDigest,
+  base: TovioDigest,
+  origin: TovioDigest,
+});
+export const TovioReview = Schema.Struct({
+  files: Schema.Array(
+    Schema.Struct({
+      path: Schema.String,
+      kind: Schema.String,
+      marker: Schema.String,
+      hunks: Schema.optional(
+        Schema.Array(Schema.Struct({ sign: Schema.String, text: Schema.String })),
+      ),
+    }),
+  ),
+  conflicted: Schema.Array(Schema.String),
+});
+
+export const TovioInspectInput = Schema.Union([
+  Schema.Struct({ cwd: TrimmedNonEmptyString, operation: Schema.Literals(["lanes", "diff"]) }),
+  Schema.Struct({
+    cwd: TrimmedNonEmptyString,
+    operation: Schema.Literal("proposals"),
+    target: TovioTarget,
+  }),
+  Schema.Struct({
+    cwd: TrimmedNonEmptyString,
+    operation: Schema.Literal("review"),
+    proposal: TovioProposalId,
+  }),
+]);
+export type TovioInspectInput = typeof TovioInspectInput.Type;
+
+export const TovioLane = Schema.Struct({
+  name: Schema.String,
+  target: Schema.NullOr(Schema.String),
+  current: Schema.Boolean,
+});
+
+export const TovioInspectResult = Schema.Union([
+  Schema.Struct({ operation: Schema.Literal("lanes"), lanes: Schema.Array(TovioLane) }),
+  Schema.Struct({ operation: Schema.Literal("diff"), changes: Schema.Array(Schema.String) }),
+  Schema.Struct({
+    operation: Schema.Literal("proposals"),
+    proposals: Schema.Array(TovioProposal),
+  }),
+  Schema.Struct({
+    operation: Schema.Literal("review"),
+    proposal: TovioPinnedProposal,
+    review: TovioReview,
+    webUrl: Schema.optional(Schema.String),
+  }),
+]);
+export type TovioInspectResult = typeof TovioInspectResult.Type;
+
+export const TovioMutateInput = Schema.Struct({
+  cwd: TrimmedNonEmptyString,
+  action: Schema.Union([
+    Schema.Struct({
+      kind: Schema.Literal("commit"),
+      message: TrimmedNonEmptyString.check(Schema.isMaxLength(8_192)),
+      transcript: Schema.optional(
+        Schema.Struct({ threadId: ThreadId, includeReplies: Schema.Boolean }),
+      ),
+    }),
+    Schema.Struct({
+      kind: Schema.Literals(["createLane", "switchLane"]),
+      lane: TrimmedNonEmptyString.check(Schema.isMaxLength(256)),
+    }),
+    Schema.Struct({ kind: Schema.Literals(["pull", "push"]) }),
+    Schema.Struct({
+      kind: Schema.Literal("propose"),
+      change: TrimmedNonEmptyString.check(Schema.isMaxLength(64)),
+      target: TovioTarget,
+      requestId: Schema.String.check(Schema.isPattern(/^prop:[a-f0-9]{32}$/u)),
+      origin: Schema.optional(TovioDigest),
+      amend: Schema.optional(TovioProposalId),
+      commit: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(72))),
+    }),
+    Schema.Struct({
+      kind: Schema.Literal("decide"),
+      proposal: TovioPinnedProposal,
+      decision: Schema.Literals(["approve", "request-changes"]),
+    }),
+  ]),
+});
+export type TovioMutateInput = typeof TovioMutateInput.Type;
 
 export const VcsFreshnessSource = Schema.Literals([
   "live-local",

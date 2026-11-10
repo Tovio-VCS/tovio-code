@@ -294,6 +294,26 @@ export function createVcsEnvironmentAtoms<R, E>(
       label: "environment-data:vcs:read-refs",
       tag: WS_METHODS.vcsListRefs,
     }),
+    inspectTovio: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:vcs:tovio-inspect",
+      tag: WS_METHODS.vcsTovioInspect,
+    }),
+    mutateTovio: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:vcs:tovio-mutate",
+      tag: WS_METHODS.vcsTovioMutate,
+      scheduler: vcsCommandScheduler,
+      concurrency: vcsCommandConcurrency,
+      onSettled: invalidateRefs,
+    }),
+    runTovioTask: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:vcs:tovio-task",
+      tag: WS_METHODS.vcsTovioTask,
+    }),
+    tovioTaskStatus: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:vcs:tovio-task-status",
+      tag: WS_METHODS.vcsTovioTaskStatus,
+      idleTtlMs: VCS_STATUS_IDLE_TTL_MS,
+    }),
     status: createEnvironmentSubscriptionAtomFamily(runtime, {
       label: "environment-data:vcs:status",
       idleTtlMs: VCS_STATUS_IDLE_TTL_MS,

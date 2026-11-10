@@ -6,6 +6,7 @@ import {
   OrchestrationV2SearchThreadsResult,
 } from "./orchestrationV2.ts";
 import { OrchestrationDispatchCommandError } from "./orchestrationDispatch.ts";
+import { ThreadId } from "./baseSchemas.ts";
 import {
   McpAppCallToolInput,
   McpAppCallToolResult,
@@ -148,6 +149,13 @@ import {
   VcsStatusResult,
   VcsStatusStreamEvent,
 } from "./git.ts";
+import {
+  TovioInspectInput,
+  TovioInspectResult,
+  TovioMutateInput,
+  TovioTaskRequest,
+  TovioTaskState,
+} from "./vcs.ts";
 import {
   ReviewBranchCommitsInput,
   ReviewBranchCommitsResult,
@@ -451,6 +459,10 @@ export const WS_METHODS = {
 
   vcsPull: "vcs.pull",
   vcsRefreshStatus: "vcs.refreshStatus",
+  vcsTovioInspect: "vcs.tovio.inspect",
+  vcsTovioMutate: "vcs.tovio.mutate",
+  vcsTovioTask: "vcs.tovio.task",
+  vcsTovioTaskStatus: "vcs.tovio.taskStatus",
   vcsListRefs: "vcs.listRefs",
   vcsCreateWorktree: "vcs.createWorktree",
   vcsRemoveWorktree: "vcs.removeWorktree",
@@ -1467,6 +1479,29 @@ const WsVcsRefreshStatusRpc = Rpc.make(WS_METHODS.vcsRefreshStatus, {
   error: Schema.Union([GitManagerServiceError, EnvironmentAuthorizationError]),
 });
 
+const WsVcsTovioInspectRpc = Rpc.make(WS_METHODS.vcsTovioInspect, {
+  payload: TovioInspectInput,
+  success: TovioInspectResult,
+  error: Schema.Union([VcsError, EnvironmentAuthorizationError]),
+});
+
+const WsVcsTovioMutateRpc = Rpc.make(WS_METHODS.vcsTovioMutate, {
+  payload: TovioMutateInput,
+  success: Schema.Void,
+  error: Schema.Union([VcsError, EnvironmentAuthorizationError]),
+});
+const WsVcsTovioTaskRpc = Rpc.make(WS_METHODS.vcsTovioTask, {
+  payload: TovioTaskRequest,
+  success: TovioTaskState,
+  error: Schema.Union([VcsError, EnvironmentAuthorizationError]),
+});
+const WsVcsTovioTaskStatusRpc = Rpc.make(WS_METHODS.vcsTovioTaskStatus, {
+  payload: Schema.Struct({ threadId: ThreadId }),
+  success: TovioTaskState,
+  error: Schema.Union([VcsError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
 const WsSubscribeWorktreeSetupRpc = Rpc.make(WS_METHODS.subscribeWorktreeSetup, {
   payload: WorktreeSetupSubscribeInput,
   success: WorktreeSetupStreamEvent,
@@ -2143,6 +2178,10 @@ export const WsRpcGroup = RpcGroup.make(
   WsWorktreeSetupCancelRpc,
   WsVcsPullRpc,
   WsVcsRefreshStatusRpc,
+  WsVcsTovioInspectRpc,
+  WsVcsTovioMutateRpc,
+  WsVcsTovioTaskRpc,
+  WsVcsTovioTaskStatusRpc,
   WsGitRunStackedActionRpc,
   WsGitResolvePullRequestRpc,
   WsGitPreparePullRequestThreadRpc,

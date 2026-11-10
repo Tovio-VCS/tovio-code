@@ -24,6 +24,7 @@ import { UsageLimitSourceId } from "./usageLimitSourceId.ts";
 import { UsageModelFilter } from "./usage.ts";
 import { SecretProviderId, SecretProviderSlug } from "./secretReference.ts";
 import { SettingsSecretValue } from "./settingsSecretValue.ts";
+import { TovioTranscriptMode } from "./vcs.ts";
 import { EnvironmentMachineKind, ThreadEnvMode, WorktreeSubmodules } from "./environment.ts";
 import { KeybindingShortcut } from "./keybindings.ts";
 import {
@@ -1066,6 +1067,10 @@ export const PROJECT_SCOPED_SERVER_SETTING_KEYS = [
   "newWorktreesStartFromOrigin",
   "worktreeSubmodules",
   "defaultAutoPull",
+  "tovioAutomation",
+  "tovioAttachTranscript",
+  "tovioTranscriptMode",
+  "tovioTargetLane",
   "defaultProjectScripts",
   "enableAgentBrowserAccess",
   "enableAgentDeviceAccess",
@@ -1104,6 +1109,10 @@ export const ProjectSettingsOverrides = Schema.Struct({
   newWorktreesStartFromOrigin: Schema.optionalKey(Schema.Boolean),
   worktreeSubmodules: ForwardCompatibleOptional(WorktreeSubmodules),
   defaultAutoPull: Schema.optionalKey(Schema.Boolean),
+  tovioAutomation: Schema.optionalKey(Schema.Literals(["on-request", "after-task"])),
+  tovioAttachTranscript: Schema.optionalKey(Schema.Boolean),
+  tovioTranscriptMode: Schema.optionalKey(TovioTranscriptMode),
+  tovioTargetLane: Schema.optionalKey(Schema.String),
   defaultProjectScripts: Schema.optionalKey(Schema.Array(ProjectScript)),
   enableAgentBrowserAccess: Schema.optionalKey(Schema.Boolean),
   enableAgentDeviceAccess: Schema.optionalKey(Schema.Boolean),
@@ -1260,6 +1269,12 @@ export const ServerSettings = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
   defaultAutoPull: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  tovioAutomation: Schema.Literals(["on-request", "after-task"]).pipe(
+    Schema.withDecodingDefault(Effect.succeed("on-request" as const)),
+  ),
+  tovioAttachTranscript: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  tovioTranscriptMode: Schema.optionalKey(TovioTranscriptMode),
+  tovioTargetLane: Schema.String.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
   defaultProjectScripts: Schema.Array(ProjectScript).pipe(
     Schema.withDecodingDefault(Effect.succeed([])),
   ),
@@ -1671,6 +1686,10 @@ export const ServerSettingsPatch = Schema.Struct({
     Schema.Record(ProjectId, Schema.NullOr(Schema.Boolean)),
   ),
   defaultAutoPull: Schema.optionalKey(Schema.Boolean),
+  tovioAutomation: Schema.optionalKey(Schema.Literals(["on-request", "after-task"])),
+  tovioAttachTranscript: Schema.optionalKey(Schema.Boolean),
+  tovioTranscriptMode: Schema.optionalKey(TovioTranscriptMode),
+  tovioTargetLane: Schema.optionalKey(Schema.String),
   defaultProjectScripts: Schema.optionalKey(Schema.Array(ProjectScript)),
   projectScriptOverrides: Schema.optionalKey(
     Schema.Record(ProjectId, Schema.NullOr(Schema.Array(ProjectScript))),

@@ -12,6 +12,8 @@ import {
   type WorktreeSubmodules,
   PROJECT_SCOPED_SERVER_SETTING_KEYS,
   type ProjectScopedServerSettingKey,
+  tovioTranscriptLabels,
+  tovioTranscriptModeFromLegacy,
 } from "@t3tools/contracts";
 import { useRef, useState } from "react";
 import { View } from "react-native";
@@ -62,7 +64,12 @@ const PAGE_PROJECT_KEYS: Record<SettingsPage, readonly ProjectScopedServerSettin
     "sidebarAutoSettleOnMerge",
     "sidebarAutoSettleAfterDays",
   ],
-  "source-control": ["defaultAutoPull", "removeAgentCreditsOnMerge"],
+  "source-control": [
+    "defaultAutoPull",
+    "removeAgentCreditsOnMerge",
+    "tovioTranscriptMode",
+    "tovioAttachTranscript",
+  ],
   worktrees: [
     "newWorktreesStartFromOrigin",
     "worktreeSubmodules",
@@ -91,6 +98,16 @@ const SUBMODULE_CHOICES: ReadonlyArray<{
   },
   { mode: "none", label: "Skip", description: "Leave submodules empty for a setup script." },
 ];
+
+const TRANSCRIPT_CHOICES = [
+  { mode: "off", description: "Save the change without a transcript." },
+  { mode: "prompt", description: "Keep the first eligible prompt." },
+  {
+    mode: "full",
+    description:
+      "Keep visible prompts and replies from completed turns since the last successful commit in this chat.",
+  },
+] as const;
 
 const WORKSPACE_CHOICES: ReadonlyArray<{
   readonly mode: ThreadEnvMode | null;
@@ -201,6 +218,13 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
   const displayTargets = pendingWrites > 0 && pendingTargets !== null ? pendingTargets : targets;
   const hasConnectedSelection = targets.length > 0;
   const reference = displayTargets[0] ?? null;
+  const transcriptModes = new Set(
+    displayTargets.map(
+      ({ settings }) =>
+        settings.tovioTranscriptMode ??
+        tovioTranscriptModeFromLegacy(settings.tovioAttachTranscript),
+    ),
+  );
   const uniform = <K extends keyof ServerSettings>(key: K) =>
     uniformMobileSetting(displayTargets, key);
   // `uniform` folds a real null into "mixed"; nullable keys need the distinction.
@@ -431,6 +455,30 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                     disabled={disabledFor("defaultAutoPull")}
                     onValueChange={(value) => write({ defaultAutoPull: value })}
                   />
+                </SettingsSection>
+                <SettingsSection
+                  title="Attach agent transcript"
+                  footer={managedSubtitle(
+                    "tovioTranscriptMode",
+                    "Tovio repository policy can limit capture further. Change the level for one task in More actions.",
+                  )}
+                  trailing={
+                    transcriptModes.size > 1 ? (
+                      <MixedValuesLabel projectSelected={projectSelected} />
+                    ) : null
+                  }
+                >
+                  {TRANSCRIPT_CHOICES.map(({ mode, description }, index) => (
+                    <SettingsChoiceRow
+                      key={mode}
+                      label={tovioTranscriptLabels[mode]}
+                      description={description}
+                      selected={transcriptModes.size === 1 && transcriptModes.has(mode)}
+                      separated={index > 0}
+                      disabled={disabledFor("tovioTranscriptMode")}
+                      onPress={() => write({ tovioTranscriptMode: mode })}
+                    />
+                  ))}
                 </SettingsSection>
                 <SettingsSection title="Clones">
                   <SettingsSwitchRow

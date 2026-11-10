@@ -15,6 +15,8 @@ export interface CommitMessageGenerationInput {
   branch: string | null;
   stagedSummary: string;
   stagedPatch: string;
+  /** Restrict the writer to supplied context; it must not inspect workspace files. */
+  contextOnly?: boolean;
   includeBranch?: boolean;
   policy?: TextGenerationPolicy | undefined;
   modelSelection: ModelSelection;

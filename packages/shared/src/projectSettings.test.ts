@@ -34,6 +34,23 @@ describe("resolveSendEnvMode", () => {
 });
 
 describe("resolveProjectSettings", () => {
+  it("keeps a legacy Tovio project opt-out when the environment selects a transcript level", () => {
+    const settings = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+      tovioTranscriptMode: "full",
+      projectSettingsOverrides: {
+        [projectId]: { tovioAttachTranscript: false },
+        [otherProjectId]: { tovioAttachTranscript: true, tovioTranscriptMode: "prompt" },
+      },
+    });
+    expect(resolveProjectSettings(settings, null).settings.tovioTranscriptMode).toBe("full");
+    const optedOut = resolveProjectSettings(settings, projectId);
+    expect(optedOut.settings.tovioTranscriptMode).toBe("off");
+    expect(optedOut.sources.tovioTranscriptMode).toBe("project");
+    expect(resolveProjectSettings(settings, otherProjectId).settings.tovioTranscriptMode).toBe(
+      "prompt",
+    );
+  });
+
   it("ignores an override left undefined by a forward-compatible decode", () => {
     const resolved = resolveProjectSettings(
       {
